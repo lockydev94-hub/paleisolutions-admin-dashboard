@@ -21,6 +21,7 @@ const nav: NavItem[] = [
   // ── Operations ────────────────────────────────────────────────────────────
   { kind: 'section', label: 'Operations' },
   { kind: 'link', to: '/bookings',   icon: '📋', label: 'Bookings' },
+  { kind: 'link', to: '/action-queue', icon: '✅', label: 'Action Queue' },
   { kind: 'link', to: '/dispatch',   icon: '🚀', label: 'Dispatch Monitor' },
   { kind: 'link', to: '/quotations', icon: '📄', label: 'Quotations' },
   { kind: 'link', to: '/invoices',   icon: '🧾', label: 'Invoices' },
