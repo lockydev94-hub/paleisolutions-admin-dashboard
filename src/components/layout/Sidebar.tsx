@@ -85,6 +85,7 @@ const nav: NavItem[] = [
   { kind: 'section', label: 'System' },
   { kind: 'link', to: '/users',    icon: '👤', label: 'Admin Users' },
   { kind: 'link', to: '/settings', icon: '⚙️', label: 'Settings' },
+  { kind: 'link', to: '/booking-delete', icon: '🗑️', label: 'Delete Booking' },
 ]
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -219,7 +220,7 @@ export default function Sidebar() {
 
       {/* ── Nav (scrollable) ── */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 12px' }}>
-        {nav.map((item, i) => {
+        {nav.filter(item => !(item.kind === 'link' && item.to === '/booking-delete' && user?.role !== 'SUPER_ADMIN')).map((item, i) => {
           if (item.kind === 'section') {
             return (
               <div key={i} style={{

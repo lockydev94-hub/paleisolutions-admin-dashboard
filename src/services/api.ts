@@ -100,6 +100,8 @@ export const analyticsAPI = {
 // ── Bookings ───────────────────────────────────────────────────
 export const bookingsAPI = {
   list:       (params?: any)                     => api.get('/bookings', { params }),
+  deletePreview: (bookingNumber: string)          => api.get('/bookings/delete-preview', { params: { booking_number: bookingNumber } }),
+  permanentDelete: (payload: any)                  => api.post('/bookings/permanent-delete', payload),
   get:        (id: string)                       => api.get(`/bookings/${id}`),
   create:     async (d: any) => {
     const res = await api.post('/bookings', d);

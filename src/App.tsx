@@ -8,6 +8,7 @@ import Bookings       from '@/pages/Bookings'
 import AllBookings    from '@/pages/AllBookings'
 import BookingManage from '@/pages/BookingManage'
 import BookingQuotation from '@/pages/BookingQuotation'
+import BookingDelete   from '@/pages/BookingDelete'
 import ActionQueue from '@/pages/ActionQueue'
 import Domains        from '@/pages/Domains'
 import Cities         from '@/pages/Cities'
@@ -62,6 +63,7 @@ export default function App() {
                 <Route path="/"             element={<Dashboard />} />
                 <Route path="/bookings"     element={<Bookings />} />
                 <Route path="/all-bookings" element={<AllBookings />} />
+                <Route path="/booking-delete" element={<BookingDelete />} />
                 <Route path="/action-queue" element={<ActionQueue />} />
                 <Route path="/bookings/:bookingId/manage" element={<BookingManage />} />
                 <Route path="/bookings/:bookingId/quotations" element={<BookingQuotation />} />
