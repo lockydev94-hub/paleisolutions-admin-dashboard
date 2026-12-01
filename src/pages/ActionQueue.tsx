@@ -101,7 +101,13 @@ export default function ActionQueue() {
     <div style={{ paddingBottom: 40 }}>
       <PageHeader
         title="Action Queue"
-        subtitle="Every admin decision that is waiting — approvals, cancellations and invoice corrections in one place."
+        subtitle={
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <HeaderCount icon="📄" label="Approvals" count={quotes.length} loading={loading} bg="#DBEAFE" color="#1D4ED8" />
+            <HeaderCount icon="⚠️" label="Cancellations" count={cancellations.length} loading={loading} bg="#FEF3C7" color="#92400E" />
+            <HeaderCount icon="🧾" label="Invoice corrections" count={draftInvoices.length} loading={loading} bg="#EDE9FE" color="#6D28D9" />
+          </span>
+        }
         actions={<button className="btn btn-secondary" onClick={load} disabled={loading}>↻ Refresh queue</button>}
       />
 
@@ -344,6 +350,23 @@ function Row({ children, style }: { children: React.ReactNode; style?: React.CSS
 
 function Empty({ text }: { text: string }) {
   return <div style={{ padding: '20px 14px', textAlign: 'center', fontSize: 12, color: '#94A3B8' }}>{text}</div>
+}
+
+function HeaderCount({ icon, label, count, loading, bg, color }: {
+  icon: string; label: string; count: number; loading: boolean; bg: string; color: string
+}) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px',
+      borderRadius: 20, background: bg, color, fontSize: 11, fontWeight: 700,
+    }}>
+      <span>{icon}</span>
+      <span>{label}</span>
+      <span style={{ minWidth: 16, height: 16, padding: '0 4px', borderRadius: 10, background: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: '16px', fontWeight: 800 }}>
+        {loading ? '…' : count}
+      </span>
+    </span>
+  )
 }
 
 function pill(bg: string, color: string): React.CSSProperties {
