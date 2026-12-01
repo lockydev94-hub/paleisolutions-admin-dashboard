@@ -10,12 +10,13 @@
  *               – live polling of booking status every 3 s after assignment
  *               – "Disable Auto → Switch to Manual" if booking already has a
  *                 pending/auto assignment
- *  • Manual tab– calls GET /assignments/candidates/{id} for scored list
+ *  • Assign Technician tab – calls GET /assignments/candidates/{id} for scored list
  *               – tech cards with rank badge, score bar, skill/city/workload
  *                 badges, score breakdown tooltip
  *               – search filter on tech name / city / area
  *               – overloaded techs shown dimmed (still selectable for admin)
- *               – notes field + confirm button
+ *               – admin assignment is ACCEPTED on the technician's behalf;
+ *                 the captain app opens it as a confirmed job, no accept step
  *  • On success – shows success card, refreshes parent after 1.5 s
  */
 
@@ -318,6 +319,7 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
   const [err, setErr]           = useState('')
   const [success, setSuccess]   = useState('')
   const [successData, setSuccessData] = useState<any>(null)
+  const [assignedNow, setAssignedNow] = useState(false)
 
   // auto tab
   const [autoLoading, setAutoLoading] = useState(false)
@@ -429,6 +431,7 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
       const r = await assignmentsAPI.auto({ booking_id: booking.id, notes: notes || undefined })
       const d = r.data.data
       setSuccessData(d)
+      setAssignedNow(false)
       setSuccess(`Auto-assigned to ${d.technician_name || 'technician'} (Score: ${d.score ?? 0})`)
       setLiveStatus('ASSIGNED')
       setWsBookingId(booking.id)   // activate WS subscription
@@ -454,25 +457,26 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
     }
   }
 
-  // ── manual assign ────────────────────────────────────────────────────────
+  // ── assign technician (admin accepts on the technician's behalf) ─────────
   const doManualAssign = async () => {
     if (!selectedTech) return
     setManualSaving(true); setErr('')
     try {
-      const r = await assignmentsAPI.manual({ booking_id: booking.id, technician_id: selectedTech, notes: notes || undefined })
+      const r = await assignmentsAPI.acceptOnBehalf({
+        booking_id: booking.id,
+        technician_id: selectedTech,
+        notes: notes || undefined,
+      })
       const d = r.data.data
       const tech = candidates.find(c => c.technician_id === selectedTech)
-      setSuccessData({ technician_name: tech?.name, score: tech?.score })
-      setSuccess(`Manually assigned to ${tech?.name || 'technician'}`)
-      setLiveStatus('ASSIGNED')
-      setWsBookingId(booking.id)   // activate WS to watch for accept/reject
-      // Activate awaiting response mode — blocks modal close, shows countdown
-      if (d?.response_deadline) {
-        setResponseDeadline(d.response_deadline)
-        setAwaitingResponse(true)
-      }
-      // Refresh parent list immediately (shows ⏳ Pending badge)
+      const techName = d?.technician_name || tech?.name || 'technician'
+      setSuccessData({ technician_name: techName, score: tech?.score })
+      setAssignedNow(true)
+      setSuccess(`Assigned and accepted for ${techName}`)
+      setLiveStatus('ACCEPTED')
+      setWsBookingId(booking.id)
       onDone()
+      setTimeout(onClose, 1200)
     } catch (ex: any) {
       setErr(errMsg(ex))
     } finally {
@@ -557,9 +561,11 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
           <div style={{ fontWeight: 700, marginBottom: 4 }}>✅ {success}</div>
           {successData && (
             <div style={{ fontSize: 12, color: '#15803D' }}>
-              Dispatched — waiting for technician to accept.
-              {liveStatus === 'ACCEPTED' && <span style={{ fontWeight: 700, color: '#059669' }}> ✅ Job ACCEPTED!</span>}
-              {liveStatus === 'CONFIRMED' && <span style={{ fontWeight: 700, color: '#DC2626' }}> ❌ Technician rejected — modal closing to allow reassignment.</span>}
+              {assignedNow
+                ? 'Accepted on behalf of the technician. The captain app opens this as a confirmed job — no accept step is needed.'
+                : 'Dispatched — waiting for technician to accept.'}
+              {!assignedNow && liveStatus === 'ACCEPTED' && <span style={{ fontWeight: 700, color: '#059669' }}> ✅ Job ACCEPTED!</span>}
+              {!assignedNow && liveStatus === 'CONFIRMED' && <span style={{ fontWeight: 700, color: '#DC2626' }}> ❌ Technician rejected — modal closing to allow reassignment.</span>}
             </div>
           )}
           {wsBookingId && (
@@ -694,7 +700,7 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
                   marginBottom: -2, transition: 'color .15s',
                 }}
               >
-                {t === 'auto' ? '⚡ Auto Assign' : '👷 Manual Assign'}
+                {t === 'auto' ? '⚡ Auto Assign' : '👷 Assign Technician'}
               </button>
             ))}
             <div style={{ flex: 1 }} />
@@ -759,6 +765,9 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
           {/* ── MANUAL TAB ─────────────────────────────────────────────── */}
           {tab === 'manual' && (
             <div>
+              <div style={{ background: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: 8, padding: '9px 12px', marginBottom: 10, fontSize: 12, color: '#166534' }}>
+                ✓ Admin assignment is accepted on the technician's behalf. The job appears as confirmed in the captain app — no accept request is sent.
+              </div>
               {/* Controls */}
               <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <input
@@ -864,7 +873,7 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
                     disabled={!selectedTech || manualSaving}
                     style={{ flex: 1 }}
                   >
-                    {manualSaving ? <Spinner size="sm" /> : '👷 Confirm Manual Assignment'}
+                    {manualSaving ? <Spinner size="sm" /> : '👷 Assign & Accept for Technician'}
                   </button>
                   <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
                 </div>

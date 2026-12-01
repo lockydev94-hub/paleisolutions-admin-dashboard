@@ -204,6 +204,7 @@ export const servicesAPI = {
 export const assignmentsAPI = {
   auto:        (d: any)              => api.post('/assignments/auto', d),
   manual:      (d: any)              => api.post('/assignments/manual', d),
+  acceptOnBehalf: (d: any)           => api.post('/assignments/accept-on-behalf', d),
   candidates:  (bookingId: string)   => api.get(`/assignments/candidates/${bookingId}`),
   cancelAuto:  (bookingId: string)   => api.post(`/assignments/cancel-auto/${bookingId}`, {}),
   history:     (params?: any)        => api.get('/assignments/history', { params }),

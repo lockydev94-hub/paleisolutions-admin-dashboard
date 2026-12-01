@@ -14,6 +14,7 @@ import Pagination from '@/components/ui/Pagination'
 import Spinner from '@/components/ui/Spinner'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { useAdminWebSocket, WSStatus } from '@/hooks/useAdminWebSocket'
+import BookingModal from '@/components/bookings/BookingModal'
 
 const money = (n: number) => `₹${(n || 0).toLocaleString('en-IN')}`
 const fmtDate = (d: string) => d
@@ -61,6 +62,7 @@ export default function Bookings() {
   const navigate = useNavigate()
 
   const [bookings, setBookings] = useState<any[]>([])
+  const [showCreate, setShowCreate] = useState(false)
   const [loading,  setLoading]  = useState(true)
   const [page,     setPage]     = useState(1)
   const [pages,    setPages]    = useState(1)
@@ -204,9 +206,14 @@ export default function Bookings() {
           </span>
         }
         actions={
-          <button className="btn btn-secondary" onClick={() => navigate('/all-bookings')}>
-            📋 All Bookings
-          </button>
+          <>
+            <button className="btn btn-secondary" onClick={() => navigate('/all-bookings')}>
+              📋 All Bookings
+            </button>
+            <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
+              + New Booking
+            </button>
+          </>
         }
       />
 
@@ -470,6 +477,13 @@ export default function Bookings() {
           </>
         )}
       </div>
+
+      {showCreate && (
+        <BookingModal
+          onClose={() => setShowCreate(false)}
+          onDone={() => fetchBookings()}
+        />
+      )}
     </div>
   )
 }

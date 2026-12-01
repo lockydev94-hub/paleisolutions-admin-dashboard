@@ -13,6 +13,7 @@
  */
 import { todayIST } from '../../lib/tz'
 import { useEffect, useState, useCallback, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   api, customersAPI, bookingsAPI, domainsAPI, servicesAPI,
   servicePricingAPI, couponsAPI,
@@ -174,6 +175,8 @@ export default function BookingModal({
   onClose,
   onDone,
 }: BookingModalProps) {
+
+  const navigate = useNavigate()
 
   // ── Step state ──
   const [step, setStep] = useState<StepId>(initCustomer ? 'customer' : 'mobile')
@@ -506,13 +509,11 @@ export default function BookingModal({
       const res = await bookingsAPI.create(payload)
       const b = res.data.data
       setCreated(prev=>[...prev, b])
-      // Reset booking fields for next booking
-      setSelSvc(null); setSvcSearch(''); setSchedDate(''); setSchedSlot('')
-      setApplianceId(''); setNotes(''); setPriority('NORMAL')
-      setCouponCode(''); setCouponResult(null); setCouponErr('')
-      setShowForce(false); setForcedup(false); setSlotCounts({}); setSlotFetched('')
-      setDomainId(''); setErr('')
-      go('service')
+      // Creation is complete — leave the wizard and open the new booking's
+      // management workspace immediately.
+      onDone()
+      onClose()
+      if (b?.id) navigate(`/bookings/${b.id}/manage`)
     } catch (ex: any) {
       const detail: string = ex.response?.data?.detail||''
       if (detail.startsWith('DUPLICATE:')) {
