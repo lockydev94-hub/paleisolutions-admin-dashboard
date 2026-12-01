@@ -955,7 +955,7 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
                 )}
 
                 {/* ── Cancel Booking (admin — immediate, no confirmation needed) ── */}
-                {!['COMPLETED','CANCELLED','CLOSED','SETTLED','PAID','INVOICE_GENERATED','CANCELLATION_REQUESTED'].includes(status) && (
+                {!['COMPLETED','CANCELLED','CLOSED','SETTLED','PAID','CANCELLATION_REQUESTED'].includes(status) && (
                   <div>
                     {!showCancelForm ? (
                       <button
@@ -965,6 +965,11 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
                       </button>
                     ) : (
                       <div style={{ border: '1px solid #FECACA', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {hasInvoice && (
+                          <div style={{ fontSize: 11, color: '#991B1B', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 6, padding: '7px 9px' }}>
+                            ⚠ Unpaid invoices will be voided with this cancellation. If any payment is already recorded, cancel/refund it first — otherwise the server will block this action.
+                          </div>
+                        )}
                         <textarea
                           rows={2}
                           placeholder="Reason for cancellation..."
