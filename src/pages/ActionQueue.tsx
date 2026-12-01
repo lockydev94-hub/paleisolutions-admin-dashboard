@@ -103,9 +103,9 @@ export default function ActionQueue() {
         title="Action Queue"
         subtitle={
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <HeaderCount icon="📄" label="Approvals" count={quotes.length} loading={loading} bg="#DBEAFE" color="#1D4ED8" />
-            <HeaderCount icon="⚠️" label="Cancellations" count={cancellations.length} loading={loading} bg="#FEF3C7" color="#92400E" />
-            <HeaderCount icon="🧾" label="Invoice corrections" count={draftInvoices.length} loading={loading} bg="#EDE9FE" color="#6D28D9" />
+            <HeaderCount icon="📄" label="Approvals" count={quotes.length} loading={loading} bg="#DBEAFE" color="#1D4ED8" target="queue-approvals" />
+            <HeaderCount icon="⚠️" label="Cancellations" count={cancellations.length} loading={loading} bg="#FEF3C7" color="#92400E" target="queue-cancellations" />
+            <HeaderCount icon="🧾" label="Invoice corrections" count={draftInvoices.length} loading={loading} bg="#EDE9FE" color="#6D28D9" target="queue-invoices" />
           </span>
         }
         actions={<button className="btn btn-secondary" onClick={load} disabled={loading}>↻ Refresh queue</button>}
@@ -147,7 +147,7 @@ export default function ActionQueue() {
         ) : (
           <div style={{ display: 'grid', gap: 16 }}>
             {/* Quotation approvals */}
-            <section style={cardStyle}>
+            <section id="queue-approvals" style={{ ...cardStyle, scrollMarginTop: 16 }}>
               <SectionHead
                 icon="📄"
                 title="Quotation approvals"
@@ -191,7 +191,7 @@ export default function ActionQueue() {
             </section>
 
             {/* Cancellation requests */}
-            <section style={cardStyle}>
+            <section id="queue-cancellations" style={{ ...cardStyle, scrollMarginTop: 16 }}>
               <SectionHead
                 icon="⚠️"
                 title="Cancellation requests"
@@ -226,7 +226,7 @@ export default function ActionQueue() {
             </section>
 
             {/* Reopened invoices */}
-            <section style={cardStyle}>
+            <section id="queue-invoices" style={{ ...cardStyle, scrollMarginTop: 16 }}>
               <SectionHead
                 icon="🧾"
                 title="Reopened invoices"
@@ -352,20 +352,26 @@ function Empty({ text }: { text: string }) {
   return <div style={{ padding: '20px 14px', textAlign: 'center', fontSize: 12, color: '#94A3B8' }}>{text}</div>
 }
 
-function HeaderCount({ icon, label, count, loading, bg, color }: {
-  icon: string; label: string; count: number; loading: boolean; bg: string; color: string
+function HeaderCount({ icon, label, count, loading, bg, color, target }: {
+  icon: string; label: string; count: number; loading: boolean; bg: string; color: string; target: string
 }) {
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px',
-      borderRadius: 20, background: bg, color, fontSize: 11, fontWeight: 700,
-    }}>
+    <button
+      type="button"
+      title={`Jump to ${label.toLowerCase()}`}
+      onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px',
+        borderRadius: 20, background: bg, color, fontSize: 11, fontWeight: 700,
+        border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+      }}
+    >
       <span>{icon}</span>
       <span>{label}</span>
       <span style={{ minWidth: 16, height: 16, padding: '0 4px', borderRadius: 10, background: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: '16px', fontWeight: 800 }}>
         {loading ? '…' : count}
       </span>
-    </span>
+    </button>
   )
 }
 
