@@ -8,7 +8,8 @@ import { useAdminNotifications } from '@/hooks/useAdminNotifications'
 // ── All searchable pages ──────────────────────────────────────────────────────
 const ALL_PAGES = [
   { to: '/',                   icon: '📊', label: 'Dashboard',          keywords: 'home overview analytics summary' },
-  { to: '/bookings',           icon: '📋', label: 'Bookings',           keywords: 'orders jobs service requests schedule' },
+  { to: '/bookings',           icon: '⚡', label: 'Booking Actions',    keywords: 'pending action queue dispatch attention' },
+  { to: '/all-bookings',       icon: '📋', label: 'All Bookings',       keywords: 'orders jobs service requests schedule history register' },
   { to: '/action-queue',       icon: '✅', label: 'Action Queue',       keywords: 'pending approvals cancellations reopened invoices decisions' },
   { to: '/dispatch',           icon: '🚀', label: 'Dispatch Monitor',   keywords: 'live track assign monitor real-time' },
   { to: '/quotations',         icon: '📄', label: 'Quotations',         keywords: 'quote estimate price proposal' },
