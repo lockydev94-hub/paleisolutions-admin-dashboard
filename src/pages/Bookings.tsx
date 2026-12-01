@@ -17,6 +17,7 @@
  */
 import { todayIST, fmtDateIST, fmtDateTimeIST, fmtTimeIST } from "../lib/tz";
 import { useEffect, useState, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { bookingsAPI, assignmentsAPI } from '@/services/api'
 import PageHeader from '@/components/layout/PageHeader'
 import Pagination from '@/components/ui/Pagination'
@@ -24,8 +25,6 @@ import Modal from '@/components/ui/Modal'
 import Spinner from '@/components/ui/Spinner'
 import StatusBadge from '@/components/ui/StatusBadge'
 import BookingModal from '@/components/bookings/BookingModal'
-import BookingWorkflow from '@/components/bookings/BookingWorkflow'
-import { QuotationFromBookingModal } from '@/pages/Quotations'
 import AssignTechnicianModal from '@/components/bookings/AssignTechnicianModal'
 import { useAdminWebSocket, WSStatus } from '@/hooks/useAdminWebSocket'
 
@@ -85,6 +84,7 @@ const SLOTS = [
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function Bookings() {
+  const navigate = useNavigate()
   // ── view mode: 'action' = excludes terminal statuses, 'all' = everything ──
   type ViewMode = 'action' | 'all'
   const [viewMode, setViewMode] = useState<ViewMode>('action')
@@ -741,7 +741,7 @@ export default function Bookings() {
                       </td>
                     </tr>
                   ) : bookings.map((b: any, i: number) => (
-                    <tr key={b.id} style={{ cursor: 'pointer' }}
+                    <tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/bookings/${b.id}/manage`)}
                       onMouseEnter={e => (e.currentTarget.style.background = '#F8FAFC')}
                       onMouseLeave={e => (e.currentTarget.style.background = '')}
                     >
@@ -754,7 +754,7 @@ export default function Bookings() {
                       <td>
                         <div
                           style={{ fontWeight: 700, color: '#1B4FD8', fontSize: 13, fontFamily: 'monospace', cursor: 'pointer' }}
-                          onClick={() => openDetail(b)}
+                          onClick={e => { e.stopPropagation(); navigate(`/bookings/${b.id}/manage`) }}
                         >
                           {b.booking_number}
                         </div>
@@ -903,90 +903,20 @@ export default function Bookings() {
                         )}
                       </td>
 
-                      {/* Actions */}
+                      {/* One action: everything else lives in the Manage page */}
                       <td onClick={e => e.stopPropagation()}>
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => openDetail(b)}
-                            style={{ fontSize: 11 }}
-                          >
-                            View
-                          </button>
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setWorkflowBkg(b)}
-                            style={{ fontSize: 11, background: '#FFF7ED', color: '#C2410C', border: '1px solid #FED7AA' }}
-                          >
-                            ⚙ Manage
-                          </button>
-                          {!['COMPLETED','INVOICE_GENERATED','PAYMENT_PENDING','PAID','CLOSED','SETTLED','CANCELLED'].includes(b.status) && (
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => openAssign(b)}
-                              style={{ fontSize: 11, background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE' }}
-                            >
-                              {b.technician_name ? '🔄 Reassign' : 'Assign'}
-                            </button>
-                          )}
-                          {!isTerminal(b.status) && (
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => openEdit(b)}
-                              style={{ fontSize: 11, background: '#F0FDF4', color: '#166534', border: '1px solid #86EFAC' }}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {!isTerminal(b.status) && (
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => { setReschBkg(b); setReschDate(''); setReschSlot('') }}
-                              style={{ fontSize: 11 }}
-                            >
-                              Reschedule
-                            </button>
-                          )}
-                          {!isTerminal(b.status) && (
-                            <button
-                              className="btn btn-danger btn-sm"
-                              onClick={() => { setCancelBkg(b); setCancelReason('') }}
-                              style={{ fontSize: 11 }}
-                            >
-                              Cancel
-                            </button>
-                          )}
-                          {b.status === 'CANCELLATION_REQUESTED' && (
-                            <>
-                              <button
-                                className="btn btn-sm"
-                                style={{ fontSize: 11, background: '#059669', color: 'white', border: 'none', fontWeight: 700 }}
-                                onClick={() => bookingsAPI.confirmCancellation(b.id).then(fetchBookings).catch(() => {})}
-                              >
-                                ✓ Confirm
-                              </button>
-                              <button
-                                className="btn btn-sm"
-                                style={{ fontSize: 11, background: '#1B4FD8', color: 'white', border: 'none', fontWeight: 700 }}
-                                onClick={() => bookingsAPI.rejectCancellation(b.id).then(fetchBookings).catch(() => {})}
-                              >
-                                ↩ Reject
-                              </button>
-                            </>
-                          )}
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setQuotationBkg(b)}
-                            style={{ fontSize: 11, background: isTerminal(b.status) ? '#F8FAFC' : '#F5F3FF', color: isTerminal(b.status) ? '#94A3B8' : '#7C3AED', border: `1px solid ${isTerminal(b.status) ? '#E2E8F0' : '#DDD6FE'}`, position: 'relative' }}
-                          >
-                            📄 Quotation
-                            {(b.quotation_count || 0) > 0 && (
-                              <span style={{ marginLeft: 4, background: isTerminal(b.status) ? '#CBD5E1' : '#7C3AED', color: '#fff', borderRadius: 10, fontSize: 9, fontWeight: 800, padding: '1px 5px' }}>
-                                {b.quotation_count}
-                              </span>
-                            )}
-                          </button>
-                        </div>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => navigate(`/bookings/${b.id}/manage`)}
+                          style={{ fontSize: 11, background: '#1B4FD8', whiteSpace: 'nowrap' }}
+                        >
+                          ⚙ Manage
+                        </button>
+                        {(b.quotation_count || 0) > 0 && (
+                          <div style={{ fontSize: 10, color: '#7C3AED', fontWeight: 700, marginTop: 4, textAlign: 'center' }}>
+                            {b.quotation_count} quotation{b.quotation_count === 1 ? '' : 's'}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1484,26 +1414,7 @@ export default function Bookings() {
         />
       )}
 
-      {/* ── Quotation flow for a specific booking ── */}
-      {quotationBkg && (
-        <QuotationFromBookingModal
-          booking={quotationBkg}
-          onClose={() => setQuotationBkg(null)}
-          onDone={fetchBookings}
-          userRole="ADMIN"
-          readOnly={isTerminal(quotationBkg.status)}
-        />
-      )}
-
-      {/* ── Booking Work Workflow Manager ── */}
-      {workflowBkg && (
-        <BookingWorkflow
-          booking={workflowBkg}
-          onClose={() => setWorkflowBkg(null)}
-          onRefresh={fetchBookings}
-          userRole="ADMIN"
-        />
-      )}
+      {/* Manage and Quotation now open as dedicated pages, not modals. */}
 
       {/* ══════════════════════════════════════════════════════════════
           SETTLE MODAL

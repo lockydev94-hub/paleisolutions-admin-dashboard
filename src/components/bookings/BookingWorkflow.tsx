@@ -114,10 +114,12 @@ interface BookingWorkflowProps {
   onClose: () => void
   onRefresh: () => void
   userRole?: string
+  embedded?: boolean
+  onOpenQuotation?: () => void
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
-export default function BookingWorkflow({ booking: initBooking, onClose, onRefresh, userRole = 'ADMIN' }: BookingWorkflowProps) {
+export default function BookingWorkflow({ booking: initBooking, onClose, onRefresh, userRole = 'ADMIN', embedded = false, onOpenQuotation }: BookingWorkflowProps) {
 
   // ── live booking data ──
   const [booking,    setBooking]    = useState<any>(initBooking)
@@ -510,11 +512,7 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
 
   // ─── RENDER ──────────────────────────────────────────────────────────────────
   return (
-    <Modal
-      title={`Work Management — ${booking.booking_number}`}
-      onClose={onClose}
-      size="xl"
-    >
+    <WorkflowShell embedded={embedded} title={`Work Management — ${booking.booking_number}`} onClose={onClose}>
       {loading ? (
         <div style={{ textAlign: 'center', padding: 60 }}><Spinner /></div>
       ) : (
@@ -622,7 +620,11 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
 
-                {/* ── Rescheduled visit — show repair stage context & smart actions ── */}
+                {onOpenQuotation && (
+                  <ActionBtn icon="📄" label="Quotation Workspace" color="#6D28D9" bg="#F5F3FF" border="#DDD6FE"
+                    hint="Create, revise, approve, or reopen quotations on a dedicated page"
+                    onClick={onOpenQuotation} loading={false} />
+                )}
                 {status === 'RESCHEDULED' && (() => {
                   const preStatus = booking.pre_reschedule_status as string | undefined
                   const isResumingWork    = preStatus === 'IN_PROGRESS'
@@ -1022,8 +1024,17 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
 
             {/* ── Quotations panel ── */}
             <Section title="Quotations" icon="📋" count={quotations.length}>
+              {onOpenQuotation && (
+                <button
+                  className="btn btn-primary btn-sm"
+                  style={{ width: '100%', marginBottom: 10, background: '#1B4FD8' }}
+                  onClick={onOpenQuotation}
+                >
+                  📄 Open Quotation Workspace
+                </button>
+              )}
               {quotations.length === 0 ? (
-                <Empty msg="No quotations yet. Create one from the Quotations page." />
+                <Empty msg="No quotations yet. Open the Quotation Workspace to create one." />
               ) : quotations.map((q: any) => {
                 const isApproved  = q.status === 'APPROVED'
                 const isConverted = q.status === 'CONVERTED_TO_INVOICE'
@@ -1607,8 +1618,17 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
           }}
         />
       )}
-    </Modal>
+    </WorkflowShell>
   )
+}
+
+function WorkflowShell({ embedded, title, onClose, children }: {
+  embedded: boolean; title: string; onClose: () => void; children: React.ReactNode
+}) {
+  if (embedded) {
+    return <div style={{ padding: '0 0 32px' }}>{children}</div>
+  }
+  return <Modal title={title} onClose={onClose} size="xl">{children}</Modal>
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────

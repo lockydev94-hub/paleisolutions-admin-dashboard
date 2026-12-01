@@ -10,7 +10,7 @@
  *  5. Inline panels: no nested modals — everything expands in place
  */
 import { useEffect, useState, useCallback } from 'react'
-import { quotationsAPI, bookingsAPI, servicesAPI, appliancesAPI, inventoryAPI, domainsAPI, customersAPI } from '@/services/api'
+import { quotationsAPI, bookingsAPI, servicesAPI, appliancesAPI, inventoryAPI, domainsAPI, customersAPI, invoicesAPI } from '@/services/api'
 import PageHeader from '@/components/layout/PageHeader'
 import StatusBadge from '@/components/ui/StatusBadge'
 import Pagination from '@/components/ui/Pagination'
@@ -45,6 +45,56 @@ function InfoBox({ msg }: { msg: string }) {
       ℹ {msg}
     </div>
   )
+}
+
+function QuotationFlowSteps({ step }: { step: number }) {
+  const steps = [
+    { n: 1, label: 'Choose or create', hint: 'Existing quotes & scope' },
+    { n: 2, label: 'Build & price', hint: 'Services, parts, tax' },
+    { n: 3, label: 'Approve & invoice', hint: 'Review impact & sync' },
+  ]
+  return (
+    <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+      {steps.map(s => {
+        const done = s.n < step
+        const active = s.n === step
+        return (
+          <div key={s.n} style={{
+            flex: '1 1 180px', padding: '10px 12px', borderRadius: 8,
+            border: `1px solid ${active ? '#93C5FD' : done ? '#86EFAC' : '#E2E8F0'}`,
+            background: active ? '#EFF6FF' : done ? '#F0FDF4' : '#F8FAFC',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 800, color: active ? '#1D4ED8' : done ? '#166534' : '#64748B' }}>
+              <span style={{ width: 20, height: 20, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: active ? '#1D4ED8' : done ? '#22C55E' : '#E2E8F0', color: active || done ? '#fff' : '#64748B', fontSize: 10 }}>
+                {done ? '✓' : s.n}
+              </span>
+              {s.label}
+            </div>
+            <div style={{ fontSize: 10, color: '#94A3B8', marginTop: 3, marginLeft: 27 }}>{s.hint}</div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function QuotationFlowShell({ pageMode, title, onClose, step, children }: {
+  pageMode?: boolean; title: string; onClose: () => void; step: number; children: any
+}) {
+  if (!pageMode) return <Modal title={title} onClose={onClose} size="lg">{children}</Modal>
+  return (
+    <div style={{ background: '#fff', border: '1px solid #E2E8F0', borderRadius: 12, padding: 20 }}>
+      <QuotationFlowSteps step={step} />
+      {children}
+    </div>
+  )
+}
+
+function QuotationEditorShell({ embedded, title, onClose, children }: {
+  embedded?: boolean; title: string; onClose: () => void; children: any
+}) {
+  if (embedded) return <div>{children}</div>
+  return <Modal title={title} onClose={onClose} size="xl">{children}</Modal>
 }
 
 const EDITABLE_STATUSES = ['DRAFT', 'REJECTED', 'REVISED']
@@ -1315,9 +1365,9 @@ function ApplianceCard({
 // QuotationEditor — the main modal
 // ══════════════════════════════════════════════════════════════════════════════
 export function QuotationEditor({
-  initQuotation, initBooking, onClose, onRefresh, userRole,
+  initQuotation, initBooking, onClose, onRefresh, userRole, embedded = false,
 }: {
-  initQuotation: any; initBooking?: any; onClose: () => void; onRefresh: () => void; userRole: string;
+  initQuotation: any; initBooking?: any; onClose: () => void; onRefresh: () => void; userRole: string; embedded?: boolean;
 }) {
   const [q, setQ] = useState<any>(initQuotation)
   const [loading, setLoading] = useState(true)
@@ -1331,6 +1381,7 @@ export function QuotationEditor({
   const [bookingDetail, setBookingDetail] = useState<any>(initBooking || null)
   const [showHistory, setShowHistory] = useState(false)
   const [history, setHistory] = useState<any>(null)
+  const [linkedInvoice, setLinkedInvoice] = useState<any>(null)
   // NOTE: coupons are applied by the customer at booking time only. Admin/CCO/
   // technician have no UI to apply, change, or remove a coupon — see the
   // read-only coupon display below.
@@ -1402,6 +1453,19 @@ export function QuotationEditor({
         .catch(() => { })
     }
   }, [])
+
+  // A linked invoice is the difference between a simple revision and a
+  // financial correction. Surface its state before the admin unlocks the quote.
+  useEffect(() => {
+    const bid = q?.booking_id || initQuotation?.booking_id
+    if (!bid) return
+    invoicesAPI.list({ booking_id: bid, per_page: 50 })
+      .then((r: any) => {
+        const items: any[] = r.data?.data?.items || r.data?.data || []
+        setLinkedInvoice(items.find((inv: any) => inv.quotation_id === q?.id) || null)
+      })
+      .catch(() => setLinkedInvoice(null))
+  }, [q?.id, q?.booking_id, q?.status, initQuotation?.booking_id])
 
   // ── Real-time sync: admin <-> technician ──────────────────────────────────
   // Subscribes to /ws/booking/{booking_id}. When the technician (or another
@@ -1487,9 +1551,31 @@ export function QuotationEditor({
   }
 
   const doApprove = async () => {
+    if (q?.status === 'DRAFT') {
+      const ok = window.confirm(
+        'Direct approval bypasses the normal submit/review step. The quotation becomes the approved financial scope immediately.\n\nApprove at your own risk?'
+      )
+      if (!ok) return
+    }
     setSaving(true); setErr('')
     try { await quotationsAPI.approve(q.id); await reload(); onRefresh() }
     catch (ex: any) { setErr(ex.response?.data?.detail || 'Approve failed') } finally { setSaving(false) }
+  }
+
+  const doReopen = async () => {
+    if (linkedInvoice && ['PAID', 'PARTIALLY_PAID'].includes(linkedInvoice.status)) {
+      setErr('This invoice has recorded payments. Refund/cancel the payments before reopening the quotation.')
+      return
+    }
+    const msg = linkedInvoice
+      ? `Reopen ${q.quotation_number} for editing?\n\nInvoice ${linkedInvoice.invoice_number} will be marked DRAFT and recalculated when you re-approve. Captured payments are blocked.`
+      : `Reopen ${q.quotation_number} for editing? The current approval will be removed.`
+    if (!window.confirm(msg)) return
+    setSaving(true); setErr('')
+    try {
+      await quotationsAPI.revertToDraft(q.id)
+      await reload(); onRefresh()
+    } catch (ex: any) { setErr(ex.response?.data?.detail || 'Reopen failed') } finally { setSaving(false) }
   }
 
   const doReject = async () => {
@@ -1531,16 +1617,19 @@ export function QuotationEditor({
 
   if (loading) {
     return (
-      <Modal title={`Quotation ${q?.quotation_number || '…'}`} onClose={onClose} size="xl">
+      <QuotationEditorShell embedded={embedded} title={`Quotation ${q?.quotation_number || '…'}`} onClose={onClose}>
         <div style={{ padding: 60, textAlign: 'center' }}><Spinner /></div>
-      </Modal>
+      </QuotationEditorShell>
     )
   }
 
   return (
-    <Modal title={`Quotation ${q?.quotation_number || '…'}`} onClose={onClose} size="xl">
+    <QuotationEditorShell embedded={embedded} title={`Quotation ${q?.quotation_number || '…'}`} onClose={onClose}>
       {/* Top bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+        {embedded && (
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>← Quotation list</button>
+        )}
         <QBadge status={q?.status} />
         <span style={{ fontSize: 11, background: '#F1F5F9', borderRadius: 20, padding: '1px 8px', color: '#64748B' }}>v{q?.version}</span>
         {(q?.booking_number || bookingDetail?.booking_number) && (
@@ -1566,6 +1655,17 @@ export function QuotationEditor({
           )}
           {isAdminCCO && q?.status === 'APPROVED' && (
             <button className="btn btn-secondary btn-sm" onClick={doRevise} disabled={saving}>↩ Revise</button>
+          )}
+          {isAdminCCO && ['APPROVED', 'CONVERTED_TO_INVOICE'].includes(q?.status) && (
+            <button
+              className="btn btn-secondary btn-sm"
+              style={{ background: '#FFF7ED', color: '#C2410C', border: '1px solid #FED7AA' }}
+              onClick={doReopen}
+              disabled={saving || (linkedInvoice && ['PAID', 'PARTIALLY_PAID'].includes(linkedInvoice.status))}
+              title={linkedInvoice ? `Linked invoice ${linkedInvoice.invoice_number}` : 'Reopen for editing'}
+            >
+              🔓 Reopen & Edit
+            </button>
           )}
           <button className="btn btn-secondary btn-sm" style={{ fontSize: 11 }} onClick={loadHistory}>📋 History</button>
         </div>
@@ -1817,6 +1917,21 @@ export function QuotationEditor({
         )}
       </div>
 
+      {/* Linked invoice state — shown before approval actions */}
+      {linkedInvoice && (
+        <div style={{
+          background: linkedInvoice.status === 'DRAFT' ? '#FFF7ED' : linkedInvoice.status === 'CANCELLED' ? '#F8FAFC' : '#EFF6FF',
+          border: `1px solid ${linkedInvoice.status === 'DRAFT' ? '#FED7AA' : linkedInvoice.status === 'CANCELLED' ? '#CBD5E1' : '#BFDBFE'}`,
+          borderRadius: 8, padding: '9px 14px', marginBottom: 10, fontSize: 12,
+          color: linkedInvoice.status === 'DRAFT' ? '#9A3412' : '#1E40AF',
+        }}>
+          🧾 Linked invoice <b>{linkedInvoice.invoice_number}</b> · {linkedInvoice.status}
+          {linkedInvoice.status === 'DRAFT'
+            ? ' — re-approval will recalculate its values and restore it to GENERATED.'
+            : ' — reopening is allowed only while no payment is captured.'}
+        </div>
+      )}
+
       {/* Status boxes */}
       {q?.remarks && (
         <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: '9px 14px', marginBottom: 10, fontSize: 13 }}>
@@ -1861,8 +1976,9 @@ export function QuotationEditor({
         {isAdminCCO && ['SUBMITTED', 'DRAFT'].includes(q?.status) && (
           <button className="btn btn-secondary btn-sm"
             style={{ background: '#F0FDF4', color: '#166534', border: '1px solid #86EFAC' }}
-            onClick={doApprove} disabled={saving}>
-            ⚡ {q?.status === 'SUBMITTED' ? 'Pre-Approve' : 'Direct Approve'}
+            onClick={doApprove} disabled={saving}
+            title="Admin approval is final and advances the booking workflow">
+            ⚡ {q?.status === 'SUBMITTED' ? 'Pre-Approve' : 'Direct Approve (own risk)'}
           </button>
         )}
         {isAdminCCO && ['SUBMITTED', 'DRAFT'].includes(q?.status) && (
@@ -1905,14 +2021,15 @@ export function QuotationEditor({
           </div>
         </Modal>
       )}
-    </Modal>
+    </QuotationEditorShell>
   )
 }
 
 export function QuotationFromBookingModal({
-  booking, onClose, onDone, userRole, readOnly,
+  booking, onClose, onDone, userRole, readOnly, pageMode = false, initialQuotationId,
 }: {
   booking: any; onClose: () => void; onDone: () => void; userRole?: string; readOnly?: boolean;
+  pageMode?: boolean; initialQuotationId?: string;
 }) {
   const role = userRole || 'ADMIN'
 
@@ -1966,6 +2083,18 @@ export function QuotationFromBookingModal({
         const items: any[] = r.data.data?.items || []
         setExistingQ(items)
 
+        // A deep link from the Manage page always opens that exact quotation.
+        if (initialQuotationId) {
+          try {
+            const detail = await quotationsAPI.get(initialQuotationId)
+            setQuotation(detail.data.data)
+            setPhase('editor')
+            return
+          } catch {
+            // fall through to the list
+          }
+        }
+
         // If exactly one DRAFT/REVISED/REJECTED quotation — auto-open it directly
         const editables = items.filter((q: any) => EDITABLE_STATUSES.includes(q.status))
         if (editables.length === 1 && items.length === 1) {
@@ -1981,7 +2110,7 @@ export function QuotationFromBookingModal({
         }
       })
       .catch(() => setPhase('list'))
-  }, [booking.id])
+  }, [booking.id, initialQuotationId])
 
   // ── open a specific quotation by id ──
   const openQuotation = async (qid: string) => {
@@ -2031,14 +2160,23 @@ export function QuotationFromBookingModal({
 
   // ── revert submitted/approved quotation back to draft, then open ──
   const revertAndOpen = async (qid: string) => {
+    const row = existingQ.find((q: any) => q.id === qid)
+    if (row?.status === 'CONVERTED_TO_INVOICE') {
+      const ok = window.confirm(
+        'This quotation is already invoiced. Reopening is allowed only while no payment is captured.\n\nThe linked invoice will be marked DRAFT and recalculated when you re-approve. Continue?'
+      )
+      if (!ok) return
+    }
     setRevertingId(qid); setErr('')
     try {
       await quotationsAPI.revertToDraft(qid)
       const detail = await quotationsAPI.get(qid)
       setQuotation(detail.data.data)
       setPhase('editor')
+      const refetch = await quotationsAPI.list({ booking_id: booking.id, per_page: 20 })
+      setExistingQ(refetch.data.data?.items || [])
     } catch (ex: any) {
-      setErr(ex.response?.data?.detail || 'Failed to revert to draft')
+      setErr(ex.response?.data?.detail || 'Failed to reopen quotation')
     } finally { setRevertingId(null) }
   }
 
@@ -2085,33 +2223,44 @@ export function QuotationFromBookingModal({
   // ── PHASE: loading ──
   if (phase === 'loading') {
     return (
-      <Modal title={`Quotation — ${booking.booking_number}`} onClose={onClose} size="xl">
+      <QuotationFlowShell pageMode={pageMode} title={`Quotation — ${booking.booking_number}`} onClose={onClose} step={1}>
         <div style={{ padding: 80, textAlign: 'center' }}>
           <Spinner />
           <div style={{ marginTop: 12, fontSize: 13, color: '#94A3B8' }}>Loading quotations…</div>
         </div>
-      </Modal>
+      </QuotationFlowShell>
     )
   }
 
   // ── PHASE: editor ──
   if (phase === 'editor' && quotation) {
-    return (
+    const editorStep = ['SUBMITTED', 'APPROVED', 'CONVERTED_TO_INVOICE'].includes(quotation.status) ? 3 : 2
+    const editor = (
       <QuotationEditor
         initQuotation={quotation}
         initBooking={booking}
-        onClose={() => { onDone(); onClose() }}
+        onClose={() => {
+          if (pageMode) { onDone(); setPhase('list') }
+          else { onDone(); onClose() }
+        }}
         onRefresh={() => { onDone() }}
         userRole={role}
+        embedded={pageMode}
       />
     )
+    return pageMode ? (
+      <div>
+        <QuotationFlowSteps step={editorStep} />
+        {editor}
+      </div>
+    ) : editor
   }
 
   // ── PHASE: list (show existing + create option) ──
   const hasExisting = existingQ.length > 0
 
   return (
-    <Modal title={`Quotation — ${booking.booking_number}`} onClose={onClose} size="lg">
+    <QuotationFlowShell pageMode={pageMode} title={`Quotation — ${booking.booking_number}`} onClose={onClose} step={1}>
       {/* Booking info strip */}
       <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
         <div style={{ fontWeight: 800, fontSize: 14, color: '#1E40AF', fontFamily: 'monospace' }}>{booking.booking_number}</div>
@@ -2165,7 +2314,8 @@ export function QuotationFromBookingModal({
                         </span>
                       )}
                       {isEditable && <span style={{ marginLeft: 10, color: '#166534', fontWeight: 600 }}>✏️ Can add services</span>}
-                      {isApproved && <span style={{ marginLeft: 10, color: '#92400E' }}>🔒 Approved — revise to edit</span>}
+                      {isApproved && <span style={{ marginLeft: 10, color: '#92400E' }}>🔒 Approved — revise or reopen to edit</span>}
+                      {eq.status === 'CONVERTED_TO_INVOICE' && <span style={{ marginLeft: 10, color: '#7C3AED' }}>🧾 Invoiced — reopen to correct</span>}
                     </div>
                   </div>
                   {/* Actions */}
@@ -2209,9 +2359,20 @@ export function QuotationFromBookingModal({
                           disabled={openingId !== null || revertingId !== null}
                           title="Revert this approved quotation back to DRAFT (removes approval)"
                         >
-                          {revertingId === eq.id ? <Spinner size="sm" /> : '🔄 Edit (Un-Approve)'}
+                          {revertingId === eq.id ? <Spinner size="sm" /> : '🔄 Reopen & Edit'}
                         </button>
                       </>
+                    )}
+                    {eq.status === 'CONVERTED_TO_INVOICE' && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        style={{ fontSize: 11, fontWeight: 600, background: '#FFF7ED', color: '#C2410C', border: '1px solid #FED7AA' }}
+                        onClick={() => revertAndOpen(eq.id)}
+                        disabled={openingId !== null || revertingId !== null}
+                        title="Only allowed while the invoice has no captured payments"
+                      >
+                        {revertingId === eq.id ? <Spinner size="sm" /> : '🔓 Reopen & Edit'}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -2236,7 +2397,7 @@ export function QuotationFromBookingModal({
         </div>
       ) : existingQ.some((q: any) => q.status === 'APPROVED') ? (
         <div style={{ background: '#DCFCE7', border: '1px solid #86EFAC', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13, color: '#166534' }}>
-          ✅ An <b>approved</b> quotation already exists for this booking. Use <b>Revise &amp; Edit</b> or <b>Edit (Un-Approve)</b> above to make changes.
+          ✅ An <b>approved</b> quotation already exists for this booking. Use <b>Revise &amp; Edit</b> or <b>Reopen &amp; Edit</b> above to make changes.
         </div>
       ) : (
         <>
@@ -2359,7 +2520,7 @@ export function QuotationFromBookingModal({
           </div>
         </>
       )}
-    </Modal>
+    </QuotationFlowShell>
   )
 }
 

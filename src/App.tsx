@@ -5,6 +5,8 @@ import Layout from '@/components/layout/Layout'
 import Login          from '@/pages/Login'
 import Dashboard      from '@/pages/Dashboard'
 import Bookings       from '@/pages/Bookings'
+import BookingManage from '@/pages/BookingManage'
+import BookingQuotation from '@/pages/BookingQuotation'
 import Domains        from '@/pages/Domains'
 import Cities         from '@/pages/Cities'
 import Services       from '@/pages/Services'
@@ -57,6 +59,9 @@ export default function App() {
               <Routes>
                 <Route path="/"             element={<Dashboard />} />
                 <Route path="/bookings"     element={<Bookings />} />
+                <Route path="/bookings/:bookingId/manage" element={<BookingManage />} />
+                <Route path="/bookings/:bookingId/quotations" element={<BookingQuotation />} />
+                <Route path="/bookings/:bookingId/quotations/:quotationId" element={<BookingQuotation />} />
                 <Route path="/domains"      element={<Domains />} />
                 <Route path="/cities"       element={<Cities />} />
                 <Route path="/services"     element={<Services />} />
