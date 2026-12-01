@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { usePlatformStore } from '@/store/platformStore'
+import { useActionQueueCount } from '@/hooks/useActionQueueCount'
 
 // ── Nav structure ─────────────────────────────────────────────────────────────
 // Each section has a label, icon, and children list.
@@ -164,6 +165,7 @@ export default function Sidebar() {
   const { pathname } = useLocation()
   const { logout, user } = useAuthStore()
   const { settings } = usePlatformStore()
+  const actionQueueCount = useActionQueueCount()
 
   return (
     <div style={{
@@ -240,6 +242,19 @@ export default function Sidebar() {
             }}>
               <span style={{ fontSize: 14 }}>{item.icon}</span>
               <span>{item.label}</span>
+              {item.to === '/action-queue' && actionQueueCount > 0 && (
+                <span
+                  title={`${actionQueueCount} pending decision${actionQueueCount === 1 ? '' : 's'}`}
+                  style={{
+                    marginLeft: 'auto', minWidth: 18, height: 18, padding: '0 5px',
+                    borderRadius: 20, background: '#DC2626', color: '#fff',
+                    fontSize: 10, fontWeight: 800, lineHeight: '18px',
+                    textAlign: 'center', boxSizing: 'border-box', flexShrink: 0,
+                  }}
+                >
+                  {actionQueueCount > 99 ? '99+' : actionQueueCount}
+                </span>
+              )}
             </Link>
           )
         })}
