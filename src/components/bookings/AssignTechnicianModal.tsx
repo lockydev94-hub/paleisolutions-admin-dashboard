@@ -311,8 +311,13 @@ interface Props {
 
 type Tab = 'auto' | 'manual'
 
+// Booking stages where the technician is already on site. Reassigning here must
+// be immediate (no offer/accept wait) and must preserve the current stage.
+const ON_SITE_REASSIGN = ['ARRIVED', 'INSPECTING', 'IN_PROGRESS', 'WORK_STARTED', 'WORK_PAUSED', 'QUOTATION_APPROVED', 'PENDING_VERIFICATION']
+
 export default function AssignTechnicianModal({ booking, onClose, onDone }: Props) {
-  const [tab, setTab]           = useState<Tab>('auto')
+  const onSiteBooking = ON_SITE_REASSIGN.includes(booking?.status)
+  const [tab, setTab]           = useState<Tab>(onSiteBooking ? 'manual' : 'auto')
 
   // shared
   const [notes, setNotes]       = useState('')
@@ -562,7 +567,9 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
           {successData && (
             <div style={{ fontSize: 12, color: '#15803D' }}>
               {assignedNow
-                ? 'Accepted on behalf of the technician. The captain app opens this as a confirmed job — no accept step is needed.'
+                ? (onSiteBooking
+                    ? `Accepted on behalf of the technician — the booking stays at ${booking.status} and the new technician continues from there.`
+                    : 'Accepted on behalf of the technician. The captain app opens this as a confirmed job — no accept step is needed.')
                 : 'Dispatched — waiting for technician to accept.'}
               {!assignedNow && liveStatus === 'ACCEPTED' && <span style={{ fontWeight: 700, color: '#059669' }}> ✅ Job ACCEPTED!</span>}
               {!assignedNow && liveStatus === 'CONFIRMED' && <span style={{ fontWeight: 700, color: '#DC2626' }}> ❌ Technician rejected — modal closing to allow reassignment.</span>}
@@ -687,8 +694,13 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       {!success && (
         <>
+          {onSiteBooking && (
+            <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '9px 12px', marginBottom: 12, fontSize: 12, color: '#991B1B' }}>
+              🛡 Technician already on site ({booking.status}). Reassignment is confirmed immediately — the new technician continues from the current stage and no accept request is sent.
+            </div>
+          )}
           <div style={{ display: 'flex', borderBottom: '2px solid #E2E8F0', marginBottom: 14 }}>
-            {(['auto', 'manual'] as Tab[]).map(t => (
+            {(onSiteBooking ? (['manual'] as Tab[]) : (['auto', 'manual'] as Tab[])).map(t => (
               <button
                 key={t}
                 onClick={() => { setTab(t); setErr('') }}
@@ -766,7 +778,9 @@ export default function AssignTechnicianModal({ booking, onClose, onDone }: Prop
           {tab === 'manual' && (
             <div>
               <div style={{ background: '#F0FDF4', border: '1px solid #86EFAC', borderRadius: 8, padding: '9px 12px', marginBottom: 10, fontSize: 12, color: '#166534' }}>
-                ✓ Admin assignment is accepted on the technician's behalf. The job appears as confirmed in the captain app — no accept request is sent.
+                {onSiteBooking
+                  ? `✓ Reassignment is confirmed immediately — the new technician continues from ${booking.status} with no accept step.`
+                  : "✓ Admin assignment is accepted on the technician's behalf. The job appears as confirmed in the captain app — no accept request is sent."}
               </div>
               {/* Controls */}
               <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>

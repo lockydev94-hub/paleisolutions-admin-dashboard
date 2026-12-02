@@ -80,6 +80,10 @@ const STATUS_COLOR: Record<string, string> = {
   CANCELLED: '#DC2626', RESCHEDULED: '#F59E0B', PENDING_VERIFICATION: '#7C3AED',
 }
 
+// Technician is on site: direct cancellation is blocked and must go through a
+// visiting-charge invoice + payment, then the cancellation is completed.
+const ON_SITE_STATUSES = ['ARRIVED', 'INSPECTING', 'IN_PROGRESS', 'WORK_STARTED', 'WORK_PAUSED', 'QUOTATION_APPROVED']
+
 const PAYMENT_METHODS = [
   { value: 'CASH',          label: '💵 Cash',         desc: 'Collect cash from customer' },
   { value: 'UPI',           label: '📱 UPI / QR',      desc: 'Generate QR code for scan' },
@@ -169,6 +173,14 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
   const [showCancelForm, setShowCancelForm] = useState(false)
   const [cancelReason,   setCancelReason]   = useState('')
   const [cancelling,     setCancelling]     = useState(false)
+
+  // ── protected post-arrival cancellation (visiting charge) ──
+  const [showVisitForm,    setShowVisitForm]    = useState(false)
+  const [visitAmount,      setVisitAmount]      = useState('')
+  const [visitNotes,       setVisitNotes]       = useState('')
+  const [visitSaving,      setVisitSaving]      = useState(false)
+  const [visitErr,         setVisitErr]         = useState('')
+  const [completingCancel, setCompletingCancel] = useState(false)
 
   // ── load all data ──
   const load = useCallback(async () => {
@@ -325,6 +337,24 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
     } catch (ex: any) {
       setErr(extractApiError(ex, `Failed: ${label}`))
     } finally { setActing(false) }
+  }
+
+  // ── visiting charge (protected cancellation after arrival) ──
+  const submitVisitingCharge = async () => {
+    const amt = parseFloat(visitAmount)
+    if (!visitAmount || isNaN(amt) || amt <= 0) {
+      setVisitErr('Enter a valid visiting charge amount greater than ₹0')
+      return
+    }
+    setVisitSaving(true); setVisitErr('')
+    try {
+      await bookingsAPI.visitingCharge(booking.id, amt, visitNotes.trim() || undefined)
+      setShowVisitForm(false)
+      setOk(`✅ Visiting charge of ${money(amt)} raised — collect the payment to complete the cancellation`)
+      await load(); onRefresh()
+    } catch (ex: any) {
+      setVisitErr(extractApiError(ex, 'Failed to raise visiting charge'))
+    } finally { setVisitSaving(false) }
   }
 
   // ── open invoice form for a specific quotation ──
@@ -560,6 +590,17 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
               <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 }}>
                 Workflow Progress
               </div>
+
+              {/* Reassignment trail — the newest technician is authoritative */}
+              {(() => {
+                const reassignLog = [...timeline].reverse().find((t: any) => /reassigned from/i.test(t.notes || ''))
+                return reassignLog ? (
+                  <div style={{ background: '#F5F3FF', border: '1px solid #DDD6FE', color: '#5B21B6', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: 12 }}>
+                    🔄 <b>Technician changed</b> — {reassignLog.notes}
+                    <div style={{ fontSize: 10, color: '#7C3AED', marginTop: 2 }}>{fmtDT(reassignLog.at)}</div>
+                  </div>
+                ) : null
+              })()}
 
               {[
                 { key: 'ASSIGNED',           icon: '📋', label: 'Assigned to Technician' },
@@ -846,7 +887,8 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
                       🔍 Visiting Charge — Pending Verification
                     </div>
                     <div style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>
-                      Technician collected a visiting charge. Verify cash collection below, then settle &amp; close.
+                      Direct cancellation is blocked after arrival. Collect the visiting charge below,
+                      then complete this booking as cancelled.
                     </div>
                     {/* Show invoice + payment summary inline */}
                     {invoices.length > 0 && (
@@ -885,11 +927,29 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
                           setShowPayForm(true)
                         }} loading={false} />
                     ))}
-                    {/* Settle & Close once paid */}
+                    {/* Complete the protected cancellation once the visiting charge is paid */}
                     {totalOutstanding <= 0 && (
-                      <ActionBtn icon="🔒" label="Verify &amp; Close Booking" color="#374151" bg="#F0FDF4" border="#86EFAC"
-                        hint="Confirm visiting charge collected — settle commission and close booking"
-                        onClick={() => setShowSettleModal(true)} loading={false} />
+                      <>
+                        <ActionBtn icon="✕" label="Complete Cancellation (Visiting Charge Collected)"
+                          color="#B91C1C" bg="#FEF2F2" border="#FECACA"
+                          hint="Mark this booking CANCELLED — the paid visiting-charge invoice stays in the ledgers"
+                          onClick={async () => {
+                            setCompletingCancel(true); setErr(''); setOk('')
+                            try {
+                              await bookingsAPI.completeCancellation(
+                                booking.id,
+                                (booking as any).cancelled_reason || 'Cancelled after visit — visiting charge collected',
+                              )
+                              setOk('✅ Booking cancelled after visit — visiting charge preserved')
+                              await load(); onRefresh()
+                            } catch (ex: any) {
+                              setErr(extractApiError(ex, 'Failed to complete cancellation'))
+                            } finally { setCompletingCancel(false) }
+                          }} loading={completingCancel} />
+                        <ActionBtn icon="🔒" label="Verify &amp; Close Booking" color="#374151" bg="#F0FDF4" border="#86EFAC"
+                          hint="Settle commission and close instead of cancelling"
+                          onClick={() => setShowSettleModal(true)} loading={false} />
+                      </>
                     )}
                   </div>
                 )}
@@ -935,27 +995,29 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
                   </div>
                 )}
 
-                {/* ── VISITING CHARGE button — admin/CCO on behalf of technician ── */}
-                {['ARRIVED', 'INSPECTING', 'IN_PROGRESS', 'QUOTATION_APPROVED'].includes(status) && (
-                  <ActionBtn icon="🚶" label="Visiting Charge (Customer Declined)"
-                    color="#B91C1C" bg="#FEF2F2" border="#FECACA"
-                    hint="Technician arrived but customer won't proceed — initiate visiting charge invoice"
-                    onClick={async () => {
-                      const amt = prompt("Enter base visiting charge amount (₹):");
-                      if (!amt || isNaN(parseFloat(amt)) || parseFloat(amt) <= 0) return;
-                      const notes = prompt("Reason/notes (optional):") || "Customer declined repair — visiting charge";
-                      setActing(true); setErr(""); setOk("");
-                      try {
-                        await bookingsAPI.visitingCharge(booking.id, parseFloat(amt), notes);
-                        setOk(`✅ Visiting charge ₹${Math.round(parseFloat(amt)).toLocaleString('en-IN')} initiated`);
-                        await load(); onRefresh();
-                      } catch (ex: any) { setErr(extractApiError(ex, "Failed to initiate visiting charge")); }
-                      finally { setActing(false); }
-                    }} loading={acting} />
+                {/* ── CANCELLATION PROTECTED once the technician is on site ── */}
+                {ON_SITE_STATUSES.includes(status) && (
+                  <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '12px 14px' }}>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#991B1B', marginBottom: 6 }}>🛡 Cancellation Protected</div>
+                    <div style={{ fontSize: 12, color: '#7F1D1D', marginBottom: 10 }}>
+                      The technician is already on site, so a direct cancellation is blocked.
+                      Raise a <b>Visiting Charge</b> invoice for the visit, collect the payment, then
+                      complete this booking as cancelled.
+                    </div>
+                    <ActionBtn icon="🚶" label="Raise Visiting Charge Invoice"
+                      color="#B91C1C" bg="#FFF5F5" border="#FECACA"
+                      hint="Customer declined the repair — invoice the visit charge"
+                      onClick={() => {
+                        setVisitErr(''); setVisitAmount('')
+                        setVisitNotes('Customer declined repair — visiting charge')
+                        setShowVisitForm(true)
+                      }} loading={false} />
+                  </div>
                 )}
 
-                {/* ── Cancel Booking (admin — immediate, no confirmation needed) ── */}
-                {!['COMPLETED','CANCELLED','CLOSED','SETTLED','PAID','CANCELLATION_REQUESTED'].includes(status) && (
+                {/* ── Cancel Booking (admin — immediate, no confirmation needed).
+                       Blocked once the technician is on site (protected flow above). ── */}
+                {!ON_SITE_STATUSES.includes(status) && !['PENDING_VERIFICATION','COMPLETED','CANCELLED','CLOSED','SETTLED','PAID','INVOICE_GENERATED','PAYMENT_PENDING','CANCELLATION_REQUESTED'].includes(status) && (
                   <div>
                     {!showCancelForm ? (
                       <button
@@ -1607,6 +1669,37 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
             <button className="btn btn-secondary" onClick={() => { setShowPayForm(false); setPayQR(''); setPayLink(''); setPayTargetInvoice(null) }}>
               Cancel
             </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Protected post-arrival cancellation — visiting charge form */}
+      {showVisitForm && (
+        <Modal title={`Visiting Charge — ${booking.booking_number}`} onClose={() => setShowVisitForm(false)} size="sm">
+          <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8, padding: '9px 12px', marginBottom: 14, fontSize: 12, color: '#991B1B' }}>
+            🛡 Direct cancellation is blocked after arrival. This raises a visiting-charge invoice;
+            the cancellation is completed only after its payment is collected.
+          </div>
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Visiting charge amount (₹) *</label>
+              <input className="input" type="number" min={1} autoFocus value={visitAmount}
+                onChange={e => setVisitAmount(e.target.value)}
+                placeholder="e.g. 150" />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Reason / notes</label>
+              <textarea className="input" rows={3} value={visitNotes}
+                onChange={e => setVisitNotes(e.target.value)} />
+            </div>
+            {visitErr && <div style={{ fontSize: 12, color: '#B91C1C' }}>⚠ {visitErr}</div>}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button className="btn btn-secondary" onClick={() => setShowVisitForm(false)} disabled={visitSaving}>Cancel</button>
+              <button className="btn btn-primary" style={{ background: '#DC2626', borderColor: '#DC2626' }}
+                onClick={submitVisitingCharge} disabled={visitSaving}>
+                {visitSaving ? <Spinner size="sm" /> : 'Raise Visiting Charge'}
+              </button>
+            </div>
           </div>
         </Modal>
       )}

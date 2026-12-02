@@ -140,6 +140,8 @@ export const bookingsAPI = {
                           api.post(`/bookings/${id}/reject-cancellation`, { reason: reason || 'Rejected by admin' }),
   visitingCharge:       (id: string, amount: number, notes?: string) =>
                           api.post(`/bookings/${id}/visiting-charge`, { amount, notes }),
+  completeCancellation: (id: string, reason?: string) =>
+                          api.post(`/bookings/${id}/complete-cancellation`, { reason: reason || 'Cancelled after visit — visiting charge collected' }),
   slotSummary:          (date: string)                   => api.get('/bookings/slot-summary', { params: { date } }),
   slotDetail:           (date: string, slot: string)       => api.get('/bookings/slot-detail', { params: { date, slot } }),
   todaySummary:         ()                                   => api.get('/bookings/today-summary'),

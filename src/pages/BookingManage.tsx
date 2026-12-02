@@ -23,7 +23,7 @@ const SLOTS = [
   { value: '16:00-18:00', label: '4:00 – 6:00 PM' },
   { value: '18:00-20:00', label: '6:00 – 8:00 PM' },
 ]
-const TERMINAL = ['PAID', 'CLOSED', 'SETTLED', 'CANCELLED', 'COMPLETED']
+const TERMINAL = ['PAID', 'CLOSED', 'SETTLED', 'CANCELLED', 'COMPLETED', 'PENDING_VERIFICATION']
 
 export default function BookingManage() {
   const { bookingId = '' } = useParams()
@@ -204,6 +204,9 @@ export default function BookingManage() {
             ['Address', booking.address_str || booking.address_line || booking.city || '—'],
             ['Scheduled', `${booking.scheduled_date ? String(booking.scheduled_date).slice(0, 10) : '—'}${booking.scheduled_slot ? ` · ${booking.scheduled_slot}` : ''}`],
             ['Priority', booking.priority || 'NORMAL'],
+            ['Technician', booking.technician_name
+              ? `${booking.technician_name}${booking.technician_mobile ? ` · ${booking.technician_mobile}` : ''}`
+              : 'Unassigned'],
             ['Source', booking.source || '—'],
           ].map(([label, value]) => (
             <div key={label} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '9px 12px' }}>
