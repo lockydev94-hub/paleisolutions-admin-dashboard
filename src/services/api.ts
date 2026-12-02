@@ -117,6 +117,7 @@ export const bookingsAPI = {
   assign:     (id: string, technician_id: string) => api.post(`/bookings/${id}/assign`, { technician_id }),
   verify:     (id: string)                       => api.post(`/bookings/${id}/verify`, {}),
   accept:     (id: string)                       => api.post(`/bookings/${id}/accept`, {}),
+  enRoute:    (id: string)                       => api.post(`/bookings/${id}/en-route`, {}),
   reject:     (id: string, d: any)               => api.post(`/bookings/${id}/reject`, d),
   arrived:    (id: string)                       => api.post(`/bookings/${id}/arrived`, {}),
   startInspection: (id: string)                  => api.post(`/bookings/${id}/start-inspection`, {}),

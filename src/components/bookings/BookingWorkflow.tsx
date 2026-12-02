@@ -728,19 +728,11 @@ export default function BookingWorkflow({ booking: initBooking, onClose, onRefre
                 {status === 'ACCEPTED' && (
                   <ActionBtn icon="🚗" label="Mark On the Way" color="#0369A1" bg="#E0F2FE" border="#7DD3FC"
                     hint="Technician is travelling to customer location"
-                    onClick={async () => {
-                      setActing(true); setErr(''); setOk('')
-                      try {
-                        await (bookingsAPI as any).accept(booking.id)
-                        setOk('Marked on the way')
-                        await load(); onRefresh()
-                      } catch (ex: any) { setErr(extractApiError(ex, 'Failed')) }
-                      finally { setActing(false) }
-                    }} loading={acting} />
+                    onClick={() => transition('enRoute', 'Technician on the way')} loading={acting} disabled={noTechnician} />
                 )}
 
                 {/* Arrived */}
-                {['ACCEPTED', 'EN_ROUTE'].includes(status) && (
+                {status === 'EN_ROUTE' && (
                   <ActionBtn icon="📍" label="Mark Arrived" color="#0E7490" bg="#CFFAFE" border="#67E8F9"
                     hint={noTechnician ? 'Assign a technician first' : 'Technician reached customer address'}
                     onClick={() => transition('arrived', 'Technician arrived')} loading={acting} disabled={noTechnician} />
